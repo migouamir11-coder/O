@@ -1,0 +1,287 @@
+-- Simpele Auto Joiner — Steal a Brainrot
+-- Alleen officiële Roblox API. Geen key. Geen externe bronnen.
+
+local Players = game:GetService("Players")
+local TeleportService = game:GetService("TeleportService")
+local HttpService = game:GetService("HttpService")
+local LocalPlayer = Players.LocalPlayer
+
+local PLACE_ID = 109983668079237
+local API_URL = "https://games.roblox.com/v1/games/" .. PLACE_ID .. "/servers/Public"
+local MAX_PAGES = 5
+local PAGE_DELAY = 0.35
+
+-- ===== UI =====
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "SimpleAutoJoiner"
+ScreenGui.ResetOnSpawn = false
+ScreenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
+
+local Main = Instance.new("Frame")
+Main.Size = UDim2.new(0, 560, 0, 460)
+Main.Position = UDim2.new(0.5, -280, 0.5, -230)
+Main.BackgroundColor3 = Color3.fromRGB(28, 28, 32)
+Main.BorderSizePixel = 0
+Main.Parent = ScreenGui
+
+local Title = Instance.new("TextLabel")
+Title.Size = UDim2.new(1, 0, 0, 34)
+Title.BackgroundColor3 = Color3.fromRGB(42, 42, 48)
+Title.Text = "Auto Joiner — Steal a Brainrot"
+Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.TextSize = 14
+Title.Font = Enum.Font.GothamBold
+Title.Parent = Main
+
+local CloseBtn = Instance.new("TextButton")
+CloseBtn.Size = UDim2.new(0, 34, 0, 34)
+CloseBtn.Position = UDim2.new(1, -34, 0, 0)
+CloseBtn.BackgroundColor3 = Color3.fromRGB(190, 55, 55)
+CloseBtn.Text = "X"
+CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+CloseBtn.TextSize = 14
+CloseBtn.Parent = Main
+CloseBtn.MouseButton1Click:Connect(function()
+    ScreenGui:Destroy()
+end)
+
+local MinPlayersLabel = Instance.new("TextLabel")
+MinPlayersLabel.Size = UDim2.new(0, 110, 0, 26)
+MinPlayersLabel.Position = UDim2.new(0, 10, 0, 44)
+MinPlayersLabel.BackgroundTransparency = 1
+MinPlayersLabel.Text = "Min spelers:"
+MinPlayersLabel.TextColor3 = Color3.fromRGB(210, 210, 210)
+MinPlayersLabel.TextSize = 12
+MinPlayersLabel.TextXAlignment = Enum.TextXAlignment.Left
+MinPlayersLabel.Parent = Main
+
+local MinPlayersBox = Instance.new("TextBox")
+MinPlayersBox.Size = UDim2.new(0, 60, 0, 26)
+MinPlayersBox.Position = UDim2.new(0, 124, 0, 44)
+MinPlayersBox.BackgroundColor3 = Color3.fromRGB(52, 52, 58)
+MinPlayersBox.Text = "1"
+MinPlayersBox.TextColor3 = Color3.fromRGB(255, 255, 255)
+MinPlayersBox.TextSize = 12
+MinPlayersBox.ClearTextOnFocus = false
+MinPlayersBox.Parent = Main
+
+local ScanBtn = Instance.new("TextButton")
+ScanBtn.Size = UDim2.new(0, 110, 0, 26)
+ScanBtn.Position = UDim2.new(0, 194, 0, 44)
+ScanBtn.BackgroundColor3 = Color3.fromRGB(55, 125, 200)
+ScanBtn.Text = "Zoek servers"
+ScanBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+ScanBtn.TextSize = 12
+ScanBtn.Font = Enum.Font.GothamBold
+ScanBtn.Parent = Main
+
+local Status = Instance.new("TextLabel")
+Status.Size = UDim2.new(1, -20, 0, 22)
+Status.Position = UDim2.new(0, 10, 0, 76)
+Status.BackgroundTransparency = 1
+Status.Text = "Klaar."
+Status.TextColor3 = Color3.fromRGB(170, 170, 170)
+Status.TextSize = 11
+Status.TextXAlignment = Enum.TextXAlignment.Left
+Status.Parent = Main
+
+-- Kolomkoppen
+local Header = Instance.new("Frame")
+Header.Size = UDim2.new(1, -20, 0, 22)
+Header.Position = UDim2.new(0, 10, 0, 102)
+Header.BackgroundColor3 = Color3.fromRGB(48, 48, 54)
+Header.BorderSizePixel = 0
+Header.Parent = Main
+
+local function makeHeader(text, x, width)
+    local l = Instance.new("TextLabel")
+    l.Size = UDim2.new(0, width, 1, 0)
+    l.Position = UDim2.new(0, x, 0, 0)
+    l.BackgroundTransparency = 1
+    l.Text = text
+    l.TextColor3 = Color3.fromRGB(220, 220, 220)
+    l.TextSize = 11
+    l.Font = Enum.Font.GothamBold
+    l.TextXAlignment = Enum.TextXAlignment.Left
+    l.Parent = Header
+end
+makeHeader("Server ID", 6, 140)
+makeHeader("Spelers", 150, 70)
+makeHeader("Ping", 222, 60)
+makeHeader("Actie", 290, 60)
+
+local Scroll = Instance.new("ScrollingFrame")
+Scroll.Size = UDim2.new(1, -20, 1, -134)
+Scroll.Position = UDim2.new(0, 10, 0, 126)
+Scroll.BackgroundColor3 = Color3.fromRGB(36, 36, 40)
+Scroll.BorderSizePixel = 0
+Scroll.ScrollBarThickness = 6
+Scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+Scroll.Parent = Main
+
+local Layout = Instance.new("UIListLayout")
+Layout.Padding = UDim.new(0, 3)
+Layout.Parent = Scroll
+
+-- ===== API =====
+local function fetchPage(cursor)
+    local url = API_URL .. "?limit=100&excludeFullGames=true&sortOrder=Asc"
+    if cursor then
+        url = url .. "&cursor=" .. cursor
+    end
+    local ok, result = pcall(function()
+        return HttpService:JSONDecode(game:HttpGet(url))
+    end)
+    if ok and type(result) == "table" and type(result.data) == "table" then
+        return result.data, result.nextPageCursor
+    end
+    return nil, nil
+end
+
+local function getAllServers()
+    local all, cursor, pages = {}, nil, 0
+    while pages < MAX_PAGES do
+        local batch, nextCursor = fetchPage(cursor)
+        if not batch then
+            return all, "API-fout of rate limit"
+        end
+        for _, srv in ipairs(batch) do
+            table.insert(all, srv)
+        end
+        pages = pages + 1
+        cursor = nextCursor
+        if not cursor then break end
+        task.wait(PAGE_DELAY)
+    end
+    return all, nil
+end
+
+-- ===== Rijen =====
+local function clearRows()
+    for _, child in ipairs(Scroll:GetChildren()) do
+        if child:IsA("Frame") then
+            child:Destroy()
+        end
+    end
+end
+
+local function addRow(srv)
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, -6, 0, 34)
+    row.BackgroundColor3 = Color3.fromRGB(46, 46, 52)
+    row.BorderSizePixel = 0
+    row.Parent = Scroll
+
+    local idLabel = Instance.new("TextLabel")
+    idLabel.Size = UDim2.new(0, 140, 1, 0)
+    idLabel.Position = UDim2.new(0, 6, 0, 0)
+    idLabel.BackgroundTransparency = 1
+    idLabel.Text = tostring(srv.id):sub(1, 14) .. "..."
+    idLabel.TextColor3 = Color3.fromRGB(225, 225, 225)
+    idLabel.TextSize = 11
+    idLabel.TextXAlignment = Enum.TextXAlignment.Left
+    idLabel.Parent = row
+
+    local playersLabel = Instance.new("TextLabel")
+    playersLabel.Size = UDim2.new(0, 70, 1, 0)
+    playersLabel.Position = UDim2.new(0, 150, 0, 0)
+    playersLabel.BackgroundTransparency = 1
+    playersLabel.Text = tostring(srv.playing or "?") .. "/" .. tostring(srv.maxPlayers or "?")
+    playersLabel.TextColor3 = Color3.fromRGB(210, 210, 210)
+    playersLabel.TextSize = 11
+    playersLabel.TextXAlignment = Enum.TextXAlignment.Left
+    playersLabel.Parent = row
+
+    local pingLabel = Instance.new("TextLabel")
+    pingLabel.Size = UDim2.new(0, 60, 1, 0)
+    pingLabel.Position = UDim2.new(0, 222, 0, 0)
+    pingLabel.BackgroundTransparency = 1
+    pingLabel.Text = tostring(srv.ping or "-") .. "ms"
+    pingLabel.TextColor3 = Color3.fromRGB(210, 210, 210)
+    pingLabel.TextSize = 11
+    pingLabel.TextXAlignment = Enum.TextXAlignment.Left
+    pingLabel.Parent = row
+
+    local joinBtn = Instance.new("TextButton")
+    joinBtn.Size = UDim2.new(0, 60, 0, 24)
+    joinBtn.Position = UDim2.new(0, 290, 0.5, -12)
+    joinBtn.BackgroundColor3 = Color3.fromRGB(55, 155, 80)
+    joinBtn.Text = "Join"
+    joinBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
+    joinBtn.TextSize = 11
+    joinBtn.Font = Enum.Font.GothamBold
+    joinBtn.Parent = row
+
+    joinBtn.MouseButton1Click:Connect(function()
+        if srv.id == game.JobId then
+            Status.Text = "Je zit al op deze server."
+            return
+        end
+        Status.Text = "Bezig met joinen..."
+        joinBtn.Active = false
+        local ok, err = pcall(function()
+            TeleportService:TeleportToPlaceInstance(PLACE_ID, srv.id, LocalPlayer)
+        end)
+        if not ok then
+            Status.Text = "Join mislukt: " .. tostring(err)
+            joinBtn.Active = true
+        end
+    end)
+end
+
+-- ===== Hoofdlogica =====
+ScanBtn.MouseButton1Click:Connect(function()
+    if not ScanBtn.Active then return end
+    ScanBtn.Active = false
+    ScanBtn.Text = "Bezig..."
+    clearRows()
+    Status.Text = "Servers ophalen..."
+
+    local minPlayers = tonumber(MinPlayersBox.Text) or 1
+    if minPlayers < 0 then minPlayers = 0 end
+
+    task.spawn(function()
+        local servers, err = getAllServers()
+        if err then
+            Status.Text = err
+            ScanBtn.Active = true
+            ScanBtn.Text = "Zoek servers"
+            return
+        end
+        if #servers == 0 then
+            Status.Text = "Geen servers gevonden."
+            ScanBtn.Active = true
+            ScanBtn.Text = "Zoek servers"
+            return
+        end
+
+        local filtered = {}
+        for _, srv in ipairs(servers) do
+            local playing = srv.playing or 0
+            local maxP = srv.maxPlayers or 100
+            if playing >= minPlayers and playing < maxP and srv.id ~= game.JobId then
+                table.insert(filtered, srv)
+            end
+        end
+
+        table.sort(filtered, function(a, b)
+            local pa = a.ping or 9999
+            local pb = b.ping or 9999
+            if pa == pb then
+                return (a.playing or 0) > (b.playing or 0)
+            end
+            return pa < pb
+        end)
+
+        for _, srv in ipairs(filtered) do
+            addRow(srv)
+        end
+
+        Scroll.CanvasSize = UDim2.new(0, 0, 0, #filtered * 37)
+        Status.Text = #filtered .. " servers (van " .. #servers .. " totaal)"
+        ScanBtn.Active = true
+        ScanBtn.Text = "Zoek servers"
+    end)
+end)
+
+Status.Text = "Klaar. Klik 'Zoek servers'."
